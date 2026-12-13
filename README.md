@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <img alt="Community Applications" src="https://img.shields.io/badge/Community%20Applications-listed-d45e0b">
   <img alt="Replaces the Plugins page" src="https://img.shields.io/badge/replaces-Plugins%20page-d45e0b">
   <img alt="Unraid 7.4+" src="https://img.shields.io/badge/Unraid-7.4%2B-f15a2c">
   <img alt="Changes no Unraid files" src="https://img.shields.io/badge/Unraid%20files%20changed-none-2ea043">
@@ -79,9 +80,9 @@ Plugins page
 
 Plugin Deck is a standard Unraid plugin.
 
-**Community Applications** (once listed): search **Plugin Deck** → Install.
+**Community Applications:** search **Plugin Deck** → Install.
 
-**Plugin URL** (now): **Plugins → Install Plugin**, paste:
+**Plugin URL:** **Plugins → Install Plugin**, paste:
 
 ```
 https://raw.githubusercontent.com/hernandito/plugin.deck/main/plugin.deck.plg
