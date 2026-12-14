@@ -173,7 +173,8 @@
     const [c, t] = STATUS[p.status] || ['na', p.status]; return `<span class="pill ${c}">${t}</span>`;
   };
   const mineTag = (p) => isMine(p) ? `<span class="mine" title="Matches your name as ${mineWhy(p).join(' and ')}">mine</span>` : '';
-  const caTag = (p, long) => p.ca.state === 'none' ? `<span class="tag none" title="Not listed in Community Applications">${long ? 'Not in Community Applications' : 'Not in CA'}</span>`
+  const caTag = (p, long) => !S.data.caAvailable || p.ca.state === 'unknown' ? ''
+    : p.ca.state === 'none' ? `<span class="tag none" title="Not listed in Community Applications">${long ? 'Not in Community Applications' : 'Not in CA'}</span>`
     : p.ca.state === 'moved' ? `<span class="tag moved" title="Community Applications lists this plugin from a different address">${long ? 'CA lists a newer source' : 'New source'}</span>`
     : p.ca.state === 'fork' ? `<span class="tag fork" title="A copy of a plugin that Community Applications lists from someone else">${long ? `Fork, installed from ${esc(p.ca.owner || 'another source')}` : 'Fork'}</span>`
     : (long && S.data.caAvailable ? '<span class="tag plain">In Community Applications</span>' : '');
@@ -224,7 +225,9 @@
       ...(S.data.caAvailable ? [['noca', 'Not in CA', 'Not listed in Community Applications, or listed from a different address']] : []),
       ['unchecked', 'Not checked', 'No recent update check for this plugin']];
     return `<div class="bar"><div class="seg" role="group" aria-label="Filter">${F.map(([k, l, t]) => `<button class="${S.filter === k ? 'on' : ''}" data-filter="${k}" title="${esc(t)}">${l}<span class="c">${n[k]}</span></button>`).join('')}</div>
-      <label class="search">${SVG_SEARCH}<input id="q" type="search" placeholder="Search plugins" autocomplete="off" value="${esc(S.q)}"></label></div>`;
+      <label class="search">${SVG_SEARCH}<input id="q" type="search" placeholder="Search plugins" autocomplete="off" value="${esc(S.q)}"></label></div>` +
+      // CA rebuilds its list the first time its Apps page is opened after it is installed or updated.
+      (S.data.caAvailable ? '' : '<div class="note info canote"><b>Community Applications\' list isn\'t loaded yet.</b><span>Open the Apps tab once, then come back: Plugin Deck will show which plugins CA lists.</span></div>');
   }
 
   function row(p) {

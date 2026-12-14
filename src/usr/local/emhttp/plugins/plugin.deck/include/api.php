@@ -12,6 +12,9 @@ header('Cache-Control: no-store');
 
 const PDK_CACHE   = '/run/plugin.deck';      // root-only (see prepare_cache); not the shared /tmp
 const CA_CATALOG  = '/tmp/community.applications/tempFiles/templates_new.json';
+// CA always writes this small list too (every plugin's address and support link, plain JSON) for
+// other tools; used when the full catalog can't be read.
+const CA_PLUGINS  = '/tmp/community.applications/tempFiles/templates.json';
 const EMHTTP      = '/usr/local/emhttp';
 const FORUM_RE    = '#^https?://(forums\.unraid\.net|(www\.|forums\.)?lime-technology\.com)/#i';
 
@@ -112,23 +115,32 @@ function url_owner($u) {
   return explode('/', $n)[0];
 }
 
+// CA's catalog, indexed by .plg file name. null while CA has no list (it is rebuilt the first time
+// the Apps page is opened after CA is installed or updated): then nothing is said about CA at all.
 function ca_index() {
-  if (!is_file(CA_CATALOG)) return null;
-  $cache = PDK_CACHE . '/ca-index-2.json';   // bump the number when the kept fields change
-  $stamp = filemtime(CA_CATALOG);
+  $src = is_file(CA_CATALOG) ? CA_CATALOG : (is_file(CA_PLUGINS) ? CA_PLUGINS : null);
+  if (!$src) return null;
+  $cache = PDK_CACHE . '/ca-index-3.json';   // bump the number when the kept fields change
+  $stamp = $src . ':' . filemtime($src);
   if (is_file($cache)) {
     $idx = json_decode(file_get_contents($cache), true);
-    if (($idx['_stamp'] ?? 0) === $stamp) return $idx;
+    if (($idx['_stamp'] ?? '') === $stamp) return $idx;
   }
   ini_set('memory_limit', '512M');
-  $all = @unserialize(file_get_contents(CA_CATALOG), ['allowed_classes' => false]);   // another plugin's file: arrays only
-  if (!is_array($all)) return null;
+  $raw = file_get_contents($src);
+  // CA writes its catalog serialized, or as JSON (a CA setting); another plugin's file: arrays only.
+  $all = @unserialize($raw, ['allowed_classes' => false]);
+  if (!is_array($all)) $all = json_decode($raw, true);
+  unset($raw);
+  if (!is_array($all) && $src === CA_CATALOG && is_file(CA_PLUGINS)) $all = json_decode(file_get_contents(CA_PLUGINS), true);
+  if (!is_array($all) || !$all) return null;
   $keep = ['Name','PluginURL','Support','Project','Overview','CategoryList','License','Licence','downloads','FirstSeen','MinVer','MaxVer',
            'Requires','RecommendedReason','RecommendedWho','Screenshot','Video','DonateLink','DonateText','ModeratorComment','CAComment',
            'Deprecated','Blacklist','Beta','LTOfficial','Icon','pluginVersion','Author'];
   $idx = ['_stamp' => $stamp, 'byFile' => []];
   foreach ($all as $a) {
-    if (!is_array($a) || empty($a['Plugin']) || empty($a['PluginURL'])) continue;
+    // templates.json lists only plugins and has no "Plugin" flag.
+    if (!is_array($a) || empty($a['PluginURL']) || (isset($a['Name']) && empty($a['Plugin']))) continue;
     $e = [];
     foreach ($keep as $k) if (isset($a[$k]) && $a[$k] !== '' && $a[$k] !== false && $a[$k] !== []) $e[$k] = $a[$k];
     if (is_array($e['RecommendedReason'] ?? null)) $e['RecommendedReason'] = $e['RecommendedReason']['en_US'] ?? reset($e['RecommendedReason']);
@@ -207,7 +219,8 @@ function plugin_info($link, $ca, $unraid) {
   }
 
   // Community Applications
-  $caState = 'none'; $caEntry = null; $caOther = null;
+  // 'unknown' while CA has no list: not the same as "not listed".
+  $caState = $ca ? 'none' : 'unknown'; $caEntry = null; $caOther = null;
   if ($ca) {
     $cands = $ca['byFile'][strtolower(basename($url ?: "$base.plg"))] ?? [];
     foreach ($cands as $c) if ($url && $c['_url'] === norm_url($url)) { $caEntry = $c; $caState = 'ca'; break; }

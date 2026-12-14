@@ -164,6 +164,7 @@ a.chip{text-decoration:none}
 .note.bad{background:var(--bad-soft);border:1px solid var(--bad-line)}.note.bad b{color:var(--bad)}
 .note.warn{background:var(--upd-soft);border:1px solid var(--upd-line)}.note.warn b{color:var(--upd-ink)}
 .note.info{background:var(--soft);border:1px solid var(--line2)}.note.info b{color:var(--ink)}
+.note.canote{margin:10px 0 0}
 .body{padding:16px 22px 22px;display:grid;gap:14px}
 /* A thin rule between the card's sections (About, versions, Changelog, files), so they don't run
    together; the Remove box has its own frame. */
