@@ -79,10 +79,16 @@ function glyph_map() {
   return $map;
 }
 
+function fallback_icon() {
+  $rel = '/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png';
+  if (is_file(EMHTTP . $rel)) return ['img' => $rel];
+  return ['font' => 'fa', 'code' => 'f12e']; // Font Awesome puzzle piece
+}
+
 function resolve_icon($name, $icon) {
   if ($icon && substr($icon, -4) === '.png') {
     foreach (["plugins/$name/images/$icon", "plugins/$name/$icon"] as $rel) if (is_file(EMHTTP . "/$rel")) return ['img' => "/$rel"];
-    return ['img' => '/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png'];
+    return fallback_icon();
   }
   if ($icon) {
     $font = substr($icon, 0, 5) === 'icon-' ? 'unraid' : 'fa';
@@ -94,7 +100,7 @@ function resolve_icon($name, $icon) {
   foreach (["plugins/$name/images/$name.png", "plugins/$name/$name.png", "plugins/$name/images/$image.png", "plugins/$name/$image.png"] as $rel) {
     if (is_file(EMHTTP . "/$rel")) return ['img' => "/$rel"];
   }
-  return ['img' => '/plugins/dynamix.plugin.manager/images/dynamix.plugin.manager.png'];
+  return fallback_icon();
 }
 
 /* ---------- Community Applications: small index of plugin entries, rebuilt when CA refreshes ---------- */
@@ -253,7 +259,7 @@ function plugin_info($link, $ca, $unraid) {
   [$rTitle, $rText] = readme_title_text($name);
   $about = null;
   if ($caEntry && !empty($caEntry['Overview'])) {
-    $about = ['text' => trim(preg_replace('/\[\/?[a-z]+[^\]]*\]/i', '', html_entity_decode($caEntry['Overview'], ENT_QUOTES))), 'from' => 'Community Applications'];
+    $about = ['text' => trim(preg_replace('/\[\/?[a-z]+[^\]]*\]/i', '', html_entity_decode($caEntry['Overview'], ENT_QUOTES | ENT_HTML5))), 'from' => 'Community Applications'];
   } elseif ($rText) {
     $about = ['text' => $rText, 'from' => 'readme'];
   }
@@ -302,8 +308,8 @@ function plugin_info($link, $ca, $unraid) {
     'warnings' => array_values(array_filter([
       // A moved plugin whose new listing is deprecated is explained in the "moved" note instead.
       (!empty($caEntry['Deprecated']) && $caState !== 'moved') ? ['bad', 'Deprecated in Community Applications', 'CA no longer recommends installing it. Look for a replacement in Apps.'] : null,
-      !empty($caEntry['ModeratorComment']) ? ['bad', 'Moderator note', html_entity_decode($caEntry['ModeratorComment'], ENT_QUOTES)] : null,
-      !empty($caEntry['CAComment']) ? ['warn', 'Note from CA', html_entity_decode($caEntry['CAComment'], ENT_QUOTES)] : null,
+      !empty($caEntry['ModeratorComment']) ? ['bad', 'Moderator note', html_entity_decode($caEntry['ModeratorComment'], ENT_QUOTES | ENT_HTML5)] : null,
+      !empty($caEntry['CAComment']) ? ['warn', 'Note from CA', html_entity_decode($caEntry['CAComment'], ENT_QUOTES | ENT_HTML5)] : null,
       (!empty($caEntry['Beta']) && empty($caEntry['ModeratorComment'])) ? ['warn', 'Beta', 'The author marks this plugin as beta.'] : null,
     ])),
     'remove' => [
@@ -415,7 +421,7 @@ if ($action === 'plgfiles') {
     $list[] = [
       'path' => $path, 'group' => $group, 'name' => $name, 'title' => $c['Name'] ?? $name,
       'author' => $p['author'] ?? '', 'version' => $p['version'] ?? '', 'url' => preg_match('#^https?://#', $url) ? $url : null,
-      'icon' => $c['Icon'] ?? null, 'overview' => isset($c['Overview']) ? mb_substr(trim(preg_replace('/\[\/?[a-z]+[^\]]*\]/i', '', html_entity_decode($c['Overview'], ENT_QUOTES))), 0, 220) : null,
+      'icon' => $c['Icon'] ?? null, 'overview' => isset($c['Overview']) ? mb_substr(trim(preg_replace('/\[\/?[a-z]+[^\]]*\]/i', '', html_entity_decode($c['Overview'], ENT_QUOTES | ENT_HTML5))), 0, 220) : null,
       'deprecated' => !empty($c['Deprecated']), 'inCA' => (bool)$c, 'when' => filemtime($path),
     ];
   }
