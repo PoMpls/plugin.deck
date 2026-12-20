@@ -11,6 +11,7 @@ Cond="!empty($_GET['classic'])"
  * The way back is drawn as one of Unraid's own tabs (same element and markup as a real tab, right
  * after Install Plugin), so every theme, stock or custom, styles it like its other tabs. It is added
  * after Unraid's tab script has run, so that script never treats it as a tab with a panel. */
+require_once '/usr/local/emhttp/plugins/plugin.deck/include/i18n.php';
 ?>
 <script>
 (function(){
@@ -23,7 +24,7 @@ Cond="!empty($_GET['classic'])"
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', 'false');
     b.setAttribute('tabindex', '-1');
-    b.setAttribute('aria-label', 'Back to Plugin Deck');
+    b.setAttribute('aria-label', <?= pdk_json(pdk_text(pdk_catalogue($locale ?? ''), 'Back to Plugin Deck')) ?>);
     b.innerHTML = '<span class="left inline-flex flex-row items-center gap-1"><i class="fa fa-th-list title"></i>Plugin Deck</span>';
     b.addEventListener('click', function(){ location.href = '/Plugins'; });
     // Right after the last real tab: Unraid's own page appends its right-hand buttons (Check For Updates...)

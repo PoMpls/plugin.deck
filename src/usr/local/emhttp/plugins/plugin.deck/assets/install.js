@@ -3,6 +3,7 @@
  * and also lists plugins removed earlier so they can be reinstalled in one click. */
 (function () {
   'use strict';
+  const tr = window.PluginDeckI18n.translate;
 
   window.PluginDeckInstall = function (host) {
     if (!host || host.shadowRoot) return;
@@ -19,7 +20,14 @@
 
     const S = { files: null, q: '', url: '', force: false, error: null, confirmDel: null };
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const ago = (t) => { const d = Math.round((Date.now() / 1000 - t) / 86400); return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 60 ? d + ' days ago' : d < 730 ? Math.round(d / 30) + ' months ago' : Math.round(d / 365) + ' years ago'; };
+    const ago = (t) => {
+      const d = Math.round((Date.now() / 1000 - t) / 86400);
+      if (d < 1) return tr("today");
+      if (d < 2) return tr("yesterday");
+      if (d < 60) return tr("{count} days ago", { count: d });
+      if (d < 730) return tr("{count} months ago", { count: Math.round(d / 30) });
+      return tr("{count} years ago", { count: Math.round(d / 365) });
+    };
     const SVG_PUZZLE = '<i class="g fa" aria-hidden="true">&#xf12e;</i>';
 
     function toast(msg) {
@@ -34,33 +42,33 @@
     window.pdkInstallDone = function () { S.url = ''; load(); if (window.PluginDeck && window.PluginDeck.reload) window.PluginDeck.reload(); };
     function install(file, force) {
       file = String(file || '').trim();
-      if (!file) { toast('Enter a plugin address or pick a file.'); return; }
-      if (typeof window.openPlugin !== 'function') { toast("Unraid's plugin window is not available on this page."); return; }
-      pending = { cmd: 'plugin install ' + file + (force ? ' force' : ''), title: 'Install Plugin', plg: file.replace(/^.*[\\/:]/, '').replace(/\.plg$/, '') + ':install' };
+      if (!file) { toast(tr("Enter a plugin address or pick a file.")); return; }
+      if (typeof window.openPlugin !== 'function') { toast(tr("Unraid's plugin window is not available on this page.")); return; }
+      pending = { cmd: 'plugin install ' + file + (force ? ' force' : ''), title: tr("Install Plugin"), plg: file.replace(/^.*[\\/:]/, '').replace(/\.plg$/, '') + ':install' };
       $.get(SHOWPLUGINS, { cmd: 'alert' }, (data) => {
         if (String(data) === '0') window.pdkInstallGo();
-        else window.openAlert('showchanges ' + ALERTS, 'Alert Message', 'pdkInstallGo');
+        else window.openAlert('showchanges ' + ALERTS, tr("Alert Message"), 'pdkInstallGo');
       });
     }
 
     function card(f) {
       const icon = f.icon ? `<span class="ico s"><img src="${esc(f.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>` : `<span class="ico s">${SVG_PUZZLE}</span>`;
-      const src = f.url ? 'latest version from its update address' : 'this file';
-      const tags = (f.deprecated ? '<span class="tag moved" title="Community Applications marks this plugin as deprecated">Deprecated</span>' : '')
-        + (!f.inCA ? '<span class="tag none" title="Not listed in Community Applications">Not in CA</span>' : '');
+      const src = f.url ? tr("latest version from its update address") : tr("this file");
+      const tags = (f.deprecated ? `<span class="tag moved" title="${esc(tr("Community Applications marks this plugin as deprecated"))}">${esc(tr("Deprecated"))}</span>` : '')
+        + (!f.inCA ? `<span class="tag none" title="${esc(tr("Not listed in Community Applications"))}">${esc(tr("Not in CA"))}</span>` : '');
       return `<div class="irow">${icon}<div class="itxt"><div class="it">${esc(f.title)} ${tags}</div>
-          <div class="im">${esc(f.author || 'unknown')} · <span class="ver">${esc(f.version)}</span> · ${f.group === 'removed' ? 'removed ' + ago(f.when) : `<span class="ver">${esc(f.path)}</span>`}</div>
+          <div class="im">${esc(f.author || tr("unknown"))} · <span class="ver">${esc(f.version)}</span> · ${f.group === 'removed' ? esc(tr("removed {time}", { time: ago(f.when) })) : `<span class="ver">${esc(f.path)}</span>`}</div>
           ${f.overview ? `<div class="io">${esc(f.overview)}</div>` : ''}</div>
         ${f.group === 'removed' ? delButton(f) : ''}
-        <button class="btn sm" data-install="${esc(f.url || f.path)}" title="Installs the ${src}">${f.group === 'removed' ? 'Reinstall' : 'Install'}</button></div>`;
+        <button class="btn sm" data-install="${esc(f.url || f.path)}" title="${esc(tr("Installs the {source}", { source: src }))}">${esc(f.group === 'removed' ? tr("Reinstall") : tr("Install"))}</button></div>`;
     }
 
     // Delete a removed plugin's .plg: two clicks (Delete, then Confirm delete), like Remove on the main tab.
     function delButton(f) {
       const file = f.path.replace(/^.*\//, '');
       return S.confirmDel === file
-        ? `<button class="btn sm del solid" data-delrm="${esc(file)}" data-confirmed="1" title="Deletes ${esc(f.path)}. The plugin can still be reinstalled from Apps.">Confirm delete</button>`
-        : `<button class="btn sm del" data-delrm="${esc(file)}" title="Delete Unraid's saved copy of this plugin (${esc(f.path)}). It also disappears from Apps › Previous Apps. Its settings folder, if any, is not touched.">Delete</button>`;
+        ? `<button class="btn sm del solid" data-delrm="${esc(file)}" data-confirmed="1" title="${esc(tr("Deletes {path}. The plugin can still be reinstalled from Apps.", { path: f.path }))}">${esc(tr("Confirm delete"))}</button>`
+        : `<button class="btn sm del" data-delrm="${esc(file)}" title="${esc(tr("Delete Unraid's saved copy of this plugin ({path}). It also disappears from Apps › Previous Apps. Its settings folder, if any, is not touched.", { path: f.path }))}">${esc(tr("Delete"))}</button>`;
     }
     let delTimer = null;
     function deleteRemoved(file) {
@@ -68,11 +76,11 @@
       fetch(`${API}?action=deleteremoved`, { method: 'POST', credentials: 'same-origin', body })
         .then((r) => r.json())
         .then((j) => {
-          if (j.error) { toast('Not deleted: ' + j.error); return; }
+          if (j.error) { toast(tr("Not deleted: {error}", { error: tr(j.error) })); return; }
           S.files = (S.files || []).filter((f) => f.path.replace(/^.*\//, '') !== file);
-          toast('Deleted ' + file); render();
+          toast(tr("Deleted {file}", { file })); render();
         })
-        .catch(() => toast('Not deleted: the server did not answer.'));
+        .catch(() => toast(tr("Not deleted: the server did not answer.")));
     }
 
     function render() {
@@ -81,22 +89,22 @@
       const removed = files.filter((f) => f.group === 'removed'), flash = files.filter((f) => f.group !== 'removed');
       const focus = shadow.activeElement && shadow.activeElement.id;
       app.innerHTML = `
-        <div class="top"><h1>Install Plugin</h1><span class="grow"></span>
-          <button class="btn" data-act="classic" title="Unraid's original Install Plugin form and file browser">Classic page</button></div>
+        <div class="top"><h1>${esc(tr("Install Plugin"))}</h1><span class="grow"></span>
+          <button class="btn" data-act="classic" title="${esc(tr("Unraid's original Install Plugin form and file browser"))}">${esc(tr("Classic page"))}</button></div>
         <div class="ibox">
-          <label class="k" for="pdk-url">Plugin address or file</label>
+          <label class="k" for="pdk-url">${esc(tr("Plugin address or file"))}</label>
           <div class="irowin">
-            <input id="pdk-url" class="inp grow" type="text" maxlength="1024" placeholder="https://raw.githubusercontent.com/…/plugin.plg  or  /boot/…/plugin.plg" autocomplete="off" spellcheck="false" value="${esc(S.url)}">
-            <label class="newtab" title="Installs even when the same or a newer version is already installed"><input type="checkbox" id="pdk-force" ${S.force ? 'checked' : ''}>Force install</label>
-            <button class="btn upd" data-act="install">Install</button>
+            <input id="pdk-url" class="inp grow" type="text" maxlength="1024" placeholder="https://raw.githubusercontent.com/…/plugin.plg  ${esc(tr("or"))}  /boot/…/plugin.plg" autocomplete="off" spellcheck="false" value="${esc(S.url)}">
+            <label class="newtab" title="${esc(tr("Installs even when the same or a newer version is already installed"))}"><input type="checkbox" id="pdk-force" ${S.force ? 'checked' : ''}>${esc(tr("Force install"))}</label>
+            <button class="btn upd" data-act="install">${esc(tr("Install"))}</button>
           </div>
-          <p class="help">Paste the address of a .plg file (a plugin's GitHub page usually lists it), or the path of one on the flash drive. Unraid shows the plugin's alert message first, if it has one, then installs it in its usual window.</p>
+          <p class="help">${esc(tr("Paste the address of a .plg file (a plugin's GitHub page usually lists it), or the path of one on the flash drive. Unraid shows the plugin's alert message first, if it has one, then installs it in its usual window."))}</p>
         </div>
-        ${S.error ? `<div class="fail">${esc(S.error)}</div>` : S.files === null ? '<div class="loading">Looking for plugins on the flash drive…</div>' : `
-        <div class="bar"><div class="hd" style="margin:0"><span class="k">Removed plugins</span><span class="m">${removed.length} · newest first · Unraid keeps their .plg in /boot/config/plugins-removed; Delete removes that copy</span></div>
-          <label class="search">${'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'}<input id="pdk-q" type="search" placeholder="Search" autocomplete="off" value="${esc(S.q)}"></label></div>
-        <div class="ilist">${removed.length ? removed.map(card).join('') : '<div class="empty">No removed plugins match.</div>'}</div>
-        ${flash.length ? `<div class="hd" style="margin-top:16px"><span class="k">Other .plg files on the flash drive</span><span class="m">${flash.length}</span></div><div class="ilist">${flash.map(card).join('')}</div>` : ''}`}`;
+        ${S.error ? `<div class="fail">${esc(S.error)}</div>` : S.files === null ? `<div class="loading">${esc(tr("Looking for plugins on the flash drive…"))}</div>` : `
+        <div class="bar"><div class="hd" style="margin:0"><span class="k">${esc(tr("Removed plugins"))}</span><span class="m">${removed.length} ${esc(tr("· newest first · Unraid keeps their .plg in /boot/config/plugins-removed; Delete removes that copy"))}</span></div>
+          <label class="search">${'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'}<input id="pdk-q" type="search" placeholder="${esc(tr("Search"))}" autocomplete="off" value="${esc(S.q)}"></label></div>
+        <div class="ilist">${removed.length ? removed.map(card).join('') : `<div class="empty">${esc(tr("No removed plugins match."))}</div>`}</div>
+        ${flash.length ? `<div class="hd" style="margin-top:16px"><span class="k">${esc(tr("Other .plg files on the flash drive"))}</span><span class="m">${flash.length}</span></div><div class="ilist">${flash.map(card).join('')}</div>` : ''}`}`;
       if (focus) { const n = shadow.getElementById(focus); if (n) { n.focus(); if (n.setSelectionRange && n.type !== 'checkbox') n.setSelectionRange(n.value.length, n.value.length); } }
     }
 
@@ -104,7 +112,7 @@
       fetch(`${API}?action=plgfiles`, { credentials: 'same-origin' })
         .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then((j) => { S.files = j.files || []; S.error = null; render(); })
-        .catch((e) => { S.error = 'Could not list plugin files (' + e.message + ').'; render(); });
+        .catch((e) => { S.error = tr("Could not list plugin files ({error}).", { error: e.message }); render(); });
     }
 
     shadow.addEventListener('click', (e) => {

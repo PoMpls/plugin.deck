@@ -94,6 +94,14 @@ Your settings (*My names*, *Open in new tab*, *Custom CSS*) live in `/boot/confi
 
 Questions and bug reports: the [Plugin Deck thread on the Unraid forum](https://forums.unraid.net/topic/201516-plugin-plugin-deck-a-replacement-for-the-plugins-page/), or [GitHub issues](https://github.com/hernandito/plugin.deck/issues).
 
+## Languages
+
+Plugin Deck follows the language selected in Unraid's Display Settings. Spanish (Spain, `es_ES`) is included, with English as the fallback for other languages and missing messages.
+
+To contribute a translation, copy `src/usr/local/emhttp/plugins/plugin.deck/locales/es_ES.json` to the corresponding Unraid locale (for example `de_DE.json`). Keep the English keys and named placeholders such as `{plugin}` and `{count}`, translating the values only. Keep the placeholders intact; their order may change in a translation. Descriptions, changelogs, and moderator comments supplied by other plugins or Community Applications are displayed as published.
+
+The locale files are included by the existing release workflow and work offline after installation. Run `node --test tests/i18n.test.js` to check the catalogue and English fallback.
+
 ## Files
 
 | File | Role |
@@ -102,6 +110,8 @@ Questions and bug reports: the [Plugin Deck thread on the Unraid forum](https://
 | `src/…/plugin.deck/PluginDeckClassic.page` | on the Classic page only: a link back to Plugin Deck |
 | `src/…/plugin.deck/assets/deck.js` | the plugin list and details |
 | `src/…/plugin.deck/assets/install.js` | the Install Plugin tab |
+| `src/…/plugin.deck/assets/i18n.js` | translation lookup with English fallback and named placeholders |
+| `src/…/plugin.deck/locales/*.json` | optional locale catalogues |
 | `src/…/plugin.deck/assets/deck.css` | all styles, inside the Shadow DOM |
 | `src/…/plugin.deck/include/api.php` | reads .plg files, update results, CA's catalog; saves settings |
 | `plugin.deck.plg` | the plugin manifest: version, release notes, install steps |

@@ -85,5 +85,8 @@ body.pdk-on.pdk-dark:not(.pdk-themed) .tabs button.pdk-tab[aria-selected="true"]
   });
 })();
 </script>
+<?php require_once '/usr/local/emhttp/plugins/plugin.deck/include/i18n.php'; ?>
+<script type="application/json" id="pdk-translations"><?= pdk_json((object)pdk_catalogue($locale ?? '')) ?></script>
+<script src="<?autov('/plugins/plugin.deck/assets/i18n.js')?>"></script>
 <script src="<?autov('/plugins/plugin.deck/assets/deck.js')?>"></script>
 <script src="<?autov('/plugins/plugin.deck/assets/install.js')?>"></script>

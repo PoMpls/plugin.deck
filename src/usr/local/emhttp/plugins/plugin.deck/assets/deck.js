@@ -2,11 +2,16 @@
  * Update checks, upgrades and removals all go through Unraid's own endpoints and task windows. */
 (function () {
   'use strict';
+  const tr = window.PluginDeckI18n.translate;
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Escape the translated sentence before substituting the caller's already-escaped HTML.
+  const trHTML = (message, values) => esc(tr(message)).replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g,
+    (match, key) => Object.hasOwn(values, key) ? String(values[key]) : match);
   const host = document.getElementById('pdk-host');
   if (!host || host.shadowRoot) return;
   const API = host.dataset.api;
   const shadow = host.attachShadow({ mode: 'open' });
-  shadow.innerHTML = `<link rel="stylesheet" href="${host.dataset.css}"><div class="app"><div class="loading">Loading plugins…</div></div>`;
+  shadow.innerHTML = `<link rel="stylesheet" href="${host.dataset.css}"><div class="app"><div class="loading">${esc(tr("Loading plugins…"))}</div></div>`;
   const app = shadow.querySelector('.app');
 
   /* ---------- colours: Deck style on Unraid's stock themes, the theme's own colours on a custom theme ----------
@@ -98,8 +103,8 @@
   function saveSettings() {
     const body = new URLSearchParams({ csrf_token: window.csrf_token || '', settings: JSON.stringify({ names: S.names, newTab: S.newTab, customCss: S.customCss, colours: S.colours }) });
     fetch(`${API}?action=settings`, { method: 'POST', credentials: 'same-origin', body })
-      .then((r) => r.json()).then((j) => { if (j.error) toast('Settings not saved: ' + j.error); })
-      .catch(() => toast('Settings not saved: the server did not answer.'));
+      .then((r) => r.json()).then((j) => { if (j.error) toast(tr("Settings not saved: ") + tr(j.error)); })
+      .catch(() => toast(tr("Settings not saved: the server did not answer.")));
   }
 
   /* ---------- Unraid's task queue: which plugins are being upgraded or removed right now ---------- */
@@ -122,19 +127,25 @@
   };
 
   /* ---------- helpers ---------- */
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   // Links built from plugin or Community Applications data: http(s) only. esc() keeps a value inside its attribute,
   // but a javascript: address would still run in the webGUI page when clicked. (api.php checks too; thanks luuvasara.)
   const webUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u.trim()) ? u.trim() : null);
   const fmtBytes = (b) => b < 1024 ? b + ' B' : b < 1048576 ? Math.round(b / 1024) + ' KB' : b < 1073741824 ? (b / 1048576).toFixed(1) + ' MB' : (b / 1073741824).toFixed(2) + ' GB';
-  const ago = (t) => { if (!t) return ''; const s = Date.now() / 1000 - t; return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; };
+  const ago = (t) => {
+    if (!t) return '';
+    const s = Date.now() / 1000 - t;
+    if (s < 90) return tr("just now");
+    if (s < 5400) return tr("{count} min ago", { count: Math.round(s / 60) });
+    if (s < 129600) return tr("{count} h ago", { count: Math.round(s / 3600) });
+    return tr("{count} days ago", { count: Math.round(s / 86400) });
+  };
   const ghOwner = (u) => ((u || '').match(/^https:\/\/github\.com\/([^/]+)/) || [])[1] || null;
   const isUpg = (p) => p.status === 'upgrade';
 
   function mineWhy(p) {
     const ns = S.names.map((n) => n.toLowerCase()), w = [];
-    if (ns.includes((p.author || '').toLowerCase())) w.push('author');
-    const o = ghOwner(p.links.repo); if (o && ns.includes(o.toLowerCase())) w.push('GitHub owner');
+    if (ns.includes((p.author || '').toLowerCase())) w.push(tr("author"));
+    const o = ghOwner(p.links.repo); if (o && ns.includes(o.toLowerCase())) w.push(tr("GitHub owner"));
     return w;
   }
   const isMine = (p) => mineWhy(p).length > 0;
@@ -144,14 +155,14 @@
   function issues(p) {
     const out = [];
     (p.warnings || []).forEach(([lvl, title]) => { if (lvl === 'bad') out.push(['bad', title]); });
-    if (p.ca && p.ca.state === 'moved') out.push(p.ca.newDeprecated ? ['bad', 'Has a new home, deprecated there too'] : ['warn', 'Has a new home: switch to the new source']);
-    if (p.status === 'incompatible') out.push(['warn', 'The upgrade needs another Unraid version']);
+    if (p.ca && p.ca.state === 'moved') out.push(p.ca.newDeprecated ? ['bad', tr("Has a new home, deprecated there too")] : ['warn', tr("Has a new home: switch to the new source")]);
+    if (p.status === 'incompatible') out.push(['warn', tr("The upgrade needs another Unraid version")]);
     return out;
   }
   const issueLevel = (p) => { const i = issues(p); return !i.length ? null : i.some((x) => x[0] === 'bad') ? 'bad' : 'warn'; };
   const alertIcon = (p) => {
     const lvl = issueLevel(p); if (!lvl) return '';
-    const text = issues(p).map((x) => x[1]).join(' · ');
+    const text = issues(p).map((x) => tr(x[1])).join(' · ');
     return `<i class="alert g fa ${lvl}" title="${esc(text)}" aria-label="${esc(text)}">&#xf071;</i>`;
   };
   const notChecked = (p) => ['unchecked', 'stale', 'nourl'].includes(p.status);
@@ -162,22 +173,22 @@
     return `<span class="ico ${size}" aria-hidden="true"><i class="g ${i.font === 'unraid' ? 'unraid' : 'fa'}">${String.fromCodePoint(parseInt(i.code, 16))}</i></span>`;
   }
   const STATUS = {
-    ok: ['ok', 'Up to date'], upgrade: ['upd', 'Upgrade available'], local: ['info', 'Local build'], incompatible: ['bad', 'Upgrade needs another Unraid version'],
-    stale: ['na', 'Needs check'], unchecked: ['na', 'Not checked'], nourl: ['na', 'No update address'],
+    ok: ['ok', tr("Up to date")], upgrade: ['upd', tr("Upgrade available")], local: ['info', tr("Local build")], incompatible: ['bad', tr("Upgrade needs another Unraid version")],
+    stale: ['na', tr("Needs check")], unchecked: ['na', tr("Not checked")], nourl: ['na', tr("No update address")],
   };
   const pill = (p) => {
     const b = busyOf(p);
-    if (b) return `<span class="pill info"><span class="spin"></span>${b === 'remove' ? 'Removing' : 'Upgrading'}</span>`;
-    if (S.checking.has(p.link)) return '<span class="pill info"><span class="spin"></span>Checking</span>';
-    if (S.failed.has(p.link)) return '<span class="pill bad" title="The plugin\'s update address did not answer">Check failed</span>';
-    const [c, t] = STATUS[p.status] || ['na', p.status]; return `<span class="pill ${c}">${t}</span>`;
+    if (b) return `<span class="pill info"><span class="spin"></span>${esc(b === 'remove' ? tr("Removing") : tr("Upgrading"))}</span>`;
+    if (S.checking.has(p.link)) return `<span class="pill info"><span class="spin"></span>${esc(tr("Checking"))}</span>`;
+    if (S.failed.has(p.link)) return `<span class="pill bad" title="${esc(tr("The plugin's update address did not answer"))}">${esc(tr("Check failed"))}</span>`;
+    const [c, t] = STATUS[p.status] || ['na', p.status]; return `<span class="pill ${c}">${esc(t)}</span>`;
   };
-  const mineTag = (p) => isMine(p) ? `<span class="mine" title="Matches your name as ${mineWhy(p).join(' and ')}">mine</span>` : '';
+  const mineTag = (p) => isMine(p) ? `<span class="mine" title="${esc(tr("Matches your name as {role}", { role: mineWhy(p).join(tr(" and ")) }))}">${esc(tr("mine"))}</span>` : '';
   const caTag = (p, long) => !S.data.caAvailable || p.ca.state === 'unknown' ? ''
-    : p.ca.state === 'none' ? `<span class="tag none" title="Not listed in Community Applications">${long ? 'Not in Community Applications' : 'Not in CA'}</span>`
-    : p.ca.state === 'moved' ? `<span class="tag moved" title="Community Applications lists this plugin from a different address">${long ? 'CA lists a newer source' : 'New source'}</span>`
-    : p.ca.state === 'fork' ? `<span class="tag fork" title="A copy of a plugin that Community Applications lists from someone else">${long ? `Fork, installed from ${esc(p.ca.owner || 'another source')}` : 'Fork'}</span>`
-    : (long && S.data.caAvailable ? '<span class="tag plain">In Community Applications</span>' : '');
+    : p.ca.state === 'none' ? `<span class="tag none" title="${esc(tr("Not listed in Community Applications"))}">${esc(long ? tr("Not in Community Applications") : tr("Not in CA"))}</span>`
+    : p.ca.state === 'moved' ? `<span class="tag moved" title="${esc(tr("Community Applications lists this plugin from a different address"))}">${esc(long ? tr("CA lists a newer source") : tr("New source"))}</span>`
+    : p.ca.state === 'fork' ? `<span class="tag fork" title="${esc(tr("A copy of a plugin that Community Applications lists from someone else"))}">${esc(long ? tr("Fork, installed from {source}", { source: p.ca.owner || tr("another source") }) : tr("Fork"))}</span>`
+    : (long && S.data.caAvailable ? `<span class="tag plain">${esc(tr("In Community Applications"))}</span>` : '');
 
   const SVG_GH = '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
   const SVG_ISSUE = '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 9.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z"/><path d="M8 0a8 8 0 110 16A8 8 0 018 0zM1.5 8a6.5 6.5 0 1013 0 6.5 6.5 0 00-13 0z"/></svg>';
@@ -203,40 +214,40 @@
   function topBar() {
     const nU = P().filter(isUpg).length, d = S.data;
     const latestCheck = Math.max(0, ...P().map((p) => p.checked || 0));
-    return `<div class="top"><h1>Plugins</h1><span class="chip">${P().length} installed</span>
-      ${nU ? `<span class="chip upd"><span class="dot"></span>${nU} upgrade${nU > 1 ? 's' : ''}</span>` : '<span class="chip ok">All plugins up to date</span>'}
+    return `<div class="top"><h1>${esc(tr("Plugins"))}</h1><span class="chip">${esc(P().length === 1 ? tr("{count} plugin installed", { count: P().length }) : tr("{count} plugins installed", { count: P().length }))}</span>
+      ${nU ? `<span class="chip upd"><span class="dot"></span>${esc(nU === 1 ? tr("{count} upgrade", { count: nU }) : tr("{count} upgrades", { count: nU }))}</span>` : `<span class="chip ok">${esc(tr("All plugins up to date"))}</span>`}
       <span class="chip">Unraid OS ${esc(d.unraid)}</span>
-      ${(() => { const k = P().filter(issueLevel).length; return k ? `<button class="chip bad" data-filter="issues" title="Show only these">${k} need${k > 1 ? '' : 's'} attention</button>` : ''; })()}
-      ${d.errors.length ? `<button class="chip bad" data-act="errors" title="${esc(d.errors.join(', '))}">${d.errors.length} install error${d.errors.length > 1 ? 's' : ''}</button>` : ''}
+      ${(() => { const k = P().filter(issueLevel).length; return k ? `<button class="chip bad" data-filter="issues" title="${esc(tr("Show only these"))}">${esc(k === 1 ? tr("{count} needs attention", { count: k }) : tr("{count} need attention", { count: k }))}</button>` : ''; })()}
+      ${d.errors.length ? `<button class="chip bad" data-act="errors" title="${esc(d.errors.join(', '))}">${esc(d.errors.length === 1 ? tr("{count} install error", { count: d.errors.length }) : tr("{count} install errors", { count: d.errors.length }))}</button>` : ''}
       <span class="grow"></span>
-      ${latestCheck ? `<span class="muted">Checked ${ago(latestCheck)}</span>` : ''}
-      <button class="btn" data-act="checkall" ${S.checkingAll ? 'disabled' : ''}>${S.checkingAll ? '<span class="spin"></span>Checking…' : SVG_REFRESH + 'Check all'}</button>
-      <button class="btn upd" data-act="upgradeall" ${nU && !P().some(busyOf) ? '' : 'disabled'}>Upgrade all${nU ? ` (${nU})` : ''}</button>
-      <button class="btn" data-act="classic" title="Unraid's original Installed Plugins list">Classic page</button>
-      <button class="btn icon" data-act="settings" aria-label="Plugin Deck settings" title="Plugin Deck settings"><i class="g fa" style="font-size:15px">&#xf013;</i></button>
+      ${latestCheck ? `<span class="muted">${esc(tr("Checked {time}", { time: ago(latestCheck) }))}</span>` : ''}
+      <button class="btn" data-act="checkall" ${S.checkingAll ? 'disabled' : ''}>${S.checkingAll ? `<span class="spin"></span>${esc(tr("Checking…"))}` : SVG_REFRESH + esc(tr("Check all"))}</button>
+      <button class="btn upd" data-act="upgradeall" ${nU && !P().some(busyOf) ? '' : 'disabled'}>${esc(tr("Upgrade all"))}${nU ? ` (${nU})` : ''}</button>
+      <button class="btn" data-act="classic" title="${esc(tr("Unraid's original Installed Plugins list"))}">${esc(tr("Classic page"))}</button>
+      <button class="btn icon" data-act="settings" aria-label="${esc(tr("Plugin Deck settings"))}" title="${esc(tr("Plugin Deck settings"))}"><i class="g fa" style="font-size:15px">&#xf013;</i></button>
     </div>`;
   }
 
   function filterBar() {
     const n = { all: P().length, upd: P().filter(isUpg).length, issues: P().filter(issueLevel).length, mine: P().filter(isMine).length, noca: P().filter((p) => p.ca.state !== 'ca').length, unchecked: P().filter(notChecked).length };
-    const F = [['all', 'All', 'Every installed plugin'], ['upd', 'Upgrades', 'Plugins with a newer version'],
-      ...(n.issues || S.filter === 'issues' ? [['issues', 'Needs attention', 'Deprecated, flagged by a moderator, moved to a new source, or an upgrade that needs another Unraid version']] : []),
-      ...(S.names.length ? [['mine', 'Mine', 'Author or GitHub owner matches one of your names']] : []),
-      ...(S.data.caAvailable ? [['noca', 'Not in CA', 'Not listed in Community Applications, or listed from a different address']] : []),
-      ['unchecked', 'Not checked', 'No recent update check for this plugin']];
-    return `<div class="bar"><div class="seg" role="group" aria-label="Filter">${F.map(([k, l, t]) => `<button class="${S.filter === k ? 'on' : ''}" data-filter="${k}" title="${esc(t)}">${l}<span class="c">${n[k]}</span></button>`).join('')}</div>
-      <label class="search">${SVG_SEARCH}<input id="q" type="search" placeholder="Search plugins" autocomplete="off" value="${esc(S.q)}"></label></div>` +
+    const F = [['all', tr("All"), tr("Every installed plugin")], ['upd', tr("Upgrades"), tr("Plugins with a newer version")],
+      ...(n.issues || S.filter === 'issues' ? [['issues', tr("Needs attention"), tr("Deprecated, flagged by a moderator, moved to a new source, or an upgrade that needs another Unraid version")]] : []),
+      ...(S.names.length ? [['mine', tr("Mine"), tr("Author or GitHub owner matches one of your names")]] : []),
+      ...(S.data.caAvailable ? [['noca', tr("Not in CA"), tr("Not listed in Community Applications, or listed from a different address")]] : []),
+      ['unchecked', tr("Not checked"), tr("No recent update check for this plugin")]];
+    return `<div class="bar"><div class="seg" role="group" aria-label="${esc(tr("Filter"))}">${F.map(([k, l, t]) => `<button class="${S.filter === k ? 'on' : ''}" data-filter="${k}" title="${esc(t)}">${esc(l)}<span class="c">${n[k]}</span></button>`).join('')}</div>
+      <label class="search">${SVG_SEARCH}<input id="q" type="search" placeholder="${esc(tr("Search plugins"))}" autocomplete="off" value="${esc(S.q)}"></label></div>` +
       // CA rebuilds its list the first time its Apps page is opened after it is installed or updated.
-      (S.data.caAvailable ? '' : '<div class="note info canote"><b>Community Applications\' list isn\'t loaded yet.</b><span>Open the Apps tab once, then come back: Plugin Deck will show which plugins CA lists.</span></div>');
+      (S.data.caAvailable ? '' : `<div class="note info canote"><b>${esc(tr("Community Applications' list isn't loaded yet."))}</b><span>${esc(tr("Open the Apps tab once, then come back: Plugin Deck will show which plugins CA lists."))}</span></div>`);
   }
 
   function row(p) {
     const b = busyOf(p);
-    const right = b ? `<span class="pill info"><span class="spin"></span>${b === 'remove' ? 'Removing' : 'Upgrading'}</span>`
-      : isUpg(p) ? `<button class="up" data-up="${esc(p.id)}" aria-label="Upgrade ${esc(p.title)} to ${esc(p.latest)}">Upgrade</button>`
+    const right = b ? `<span class="pill info"><span class="spin"></span>${esc(b === 'remove' ? tr("Removing") : tr("Upgrading"))}</span>`
+      : isUpg(p) ? `<button class="up" data-up="${esc(p.id)}" aria-label="${esc(tr("Upgrade {plugin} to {version}", { plugin: p.title, version: p.latest }))}">${esc(tr("Upgrade"))}</button>`
       : S.checking.has(p.link) ? '<span class="spin dim"></span>'
-      : S.failed.has(p.link) ? '<span class="pill bad">Failed</span>'
-      : p.status === 'local' ? '<span class="pill info">Local</span>' : `<span class="ver">${esc(p.version)}</span>`;
+      : S.failed.has(p.link) ? `<span class="pill bad">${esc(tr("Failed"))}</span>`
+      : p.status === 'local' ? `<span class="pill info">${esc(tr("Local"))}</span>` : `<span class="ver">${esc(p.version)}</span>`;
     return `<div class="row ${p.id === S.sel ? 'on' : ''}" data-sel="${esc(p.id)}" role="button" tabindex="0">${icon(p, 's')}<span class="n">${esc(p.title)}</span>${alertIcon(p)}${caTag(p, false)}${right}</div>`;
   }
 
@@ -244,35 +255,35 @@
   function linksHTML(p, tgt) {
     const L = p.links || {}, a = [];
     const forum = webUrl(L.forum), repo = webUrl(L.repo), issues = webUrl(L.issues), other = webUrl(L.other);
-    if (forum) a.push(`<a class="btn" href="${esc(forum)}"${tgt} title="${L.forumFromCA ? 'Forum thread, from the Community Applications listing' : 'Unraid forum support thread'}">${SVG_FORUM}Support</a>`);
-    if (repo) a.push(`<a class="btn" href="${esc(repo)}"${tgt} title="${esc(repo.replace('https://', ''))}">${SVG_GH}Repo</a>`);
-    if (issues) a.push(`<a class="btn" href="${esc(issues)}"${tgt}>${SVG_ISSUE}Issues</a>`);
-    if (other) a.push(`<a class="btn" href="${esc(other)}"${tgt}>Website</a>`);
+    if (forum) a.push(`<a class="btn" href="${esc(forum)}"${tgt} title="${esc(L.forumFromCA ? tr("Forum thread, from the Community Applications listing") : tr("Unraid forum support thread"))}">${SVG_FORUM}${esc(tr("Support"))}</a>`);
+    if (repo) a.push(`<a class="btn" href="${esc(repo)}"${tgt} title="${esc(repo.replace('https://', ''))}">${SVG_GH}${esc(tr("Repo"))}</a>`);
+    if (issues) a.push(`<a class="btn" href="${esc(issues)}"${tgt}>${SVG_ISSUE}${esc(tr("Issues"))}</a>`);
+    if (other) a.push(`<a class="btn" href="${esc(other)}"${tgt}>${esc(tr("Website"))}</a>`);
     return a;
   }
 
   function aboutHTML(p) {
     const f = p.facts || {}, facts = [];
-    if (f.downloads) facts.push(['Downloads', Number(f.downloads).toLocaleString()]);
-    if (f.firstSeen) facts.push(['In CA since', new Date(f.firstSeen * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short' })]);
-    if (f.minVer) facts.push(['Needs Unraid', esc(f.minVer) + (f.maxVer && !/^\d+\.999/.test(f.maxVer) ? ' to ' + esc(f.maxVer) : ' or newer')]);
+    if (f.downloads) facts.push([tr("Downloads"), Number(f.downloads).toLocaleString()]);
+    if (f.firstSeen) facts.push([tr("In CA since"), new Date(f.firstSeen * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short' })]);
+    if (f.minVer) facts.push([tr("Needs Unraid"), esc(f.maxVer && !/^\d+\.999/.test(f.maxVer) ? tr("{min} to {max}", { min: f.minVer, max: f.maxVer }) : tr("{min} or newer", { min: f.minVer }))]);
     if (f.requires) {
       const have = P().some((x) => x.title && f.requires.toLowerCase().includes(x.title.toLowerCase()) && x.id !== p.id);
-      facts.push(['Requires', esc(f.requires) + (have ? ' <span class="okmark">✓ installed</span>' : '')]);
+      facts.push([tr("Requires"), esc(f.requires) + (have ? ` <span class="okmark">${esc(tr("✓ installed"))}</span>` : '')]);
     }
-    if (f.license) facts.push(['License', esc(f.license)]);
-    if (f.official) facts.push(['Made by', 'Lime Technology (official)']);
+    if (f.license) facts.push([tr("License"), esc(f.license)]);
+    if (f.official) facts.push([tr("Made by"), esc(tr("Lime Technology (official)"))]);
     const ex = [], tgt = ' target="_blank" rel="noopener"';
     const donate = webUrl(f.donate), video = webUrl(f.video);
-    if (donate) ex.push(`<a class="btn sm" href="${esc(donate)}"${tgt}>♥ Donate</a>`);
-    if (video) ex.push(`<a class="btn sm" href="${esc(video)}"${tgt}>▶ Video</a>`);
+    if (donate) ex.push(`<a class="btn sm" href="${esc(donate)}"${tgt}>${esc(tr("♥ Donate"))}</a>`);
+    if (video) ex.push(`<a class="btn sm" href="${esc(video)}"${tgt}>${esc(tr("▶ Video"))}</a>`);
     const shots = (f.screenshots || []).filter((s) => /^https?:\/\//i.test(s));
-    const shotsHTML = shots.length ? `<div class="shots">${shots.map((s, i) => `<button class="shot" data-shot="${i}" title="Screenshot ${i + 1} of ${shots.length}: click to enlarge"><img src="${esc(s)}" alt="Screenshot ${i + 1}" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : '';
+    const shotsHTML = shots.length ? `<div class="shots">${shots.map((s, i) => `<button class="shot" data-shot="${i}" title="${esc(tr("Screenshot {number} of {total}: click to enlarge", { number: i + 1, total: shots.length }))}"><img src="${esc(s)}" alt="${esc(tr("Screenshot {number}", { number: i + 1 }))}" loading="lazy" referrerpolicy="no-referrer"></button>`).join('')}</div>` : '';
     if (!p.about && !facts.length && !ex.length && !f.recReason && !shots.length) return '';
     return `<div class="about">
-      ${p.about ? `<div><div class="hd"><span class="k">About</span><span class="m">from ${p.about.from === 'readme' ? "the plugin's README" : 'Community Applications'}</span></div><p class="desc"><span>${esc(p.about.text)}</span></p></div>` : ''}
-      ${f.recReason ? `<blockquote class="rec">“${esc(f.recReason)}”<cite>Recommended${f.recWho ? ' by ' + esc(f.recWho) : ' in Community Applications'}</cite></blockquote>` : ''}
-      ${facts.length ? `<dl class="kv">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}
+      ${p.about ? `<div><div class="hd"><span class="k">${esc(tr("About"))}</span><span class="m">${esc(p.about.from === 'readme' ? tr("from the plugin's README") : tr("from Community Applications"))}</span></div><p class="desc"><span>${esc(p.about.text)}</span></p></div>` : ''}
+      ${f.recReason ? `<blockquote class="rec">“${esc(f.recReason)}”<cite>${esc(f.recWho ? tr("Recommended by {author}", { author: f.recWho }) : tr("Recommended in Community Applications"))}</cite></blockquote>` : ''}
+      ${facts.length ? `<dl class="kv">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>` : ''}
       ${shotsHTML}
       ${ex.length ? `<div class="extras">${ex.join('')}</div>` : ''}</div>`;
   }
@@ -287,16 +298,16 @@
     closeShot();
     lb = { list, i };
     const el = document.createElement('div');
-    el.className = 'lb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Screenshot');
+    el.className = 'lb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', tr("Screenshot"));
     shadow.appendChild(el); lb.el = el; lift(); drawShot();
   }
   function drawShot() {
     if (!lb) return;
     const n = lb.list.length, multi = n > 1;
-    lb.el.innerHTML = `<img src="${esc(lb.list[lb.i])}" alt="Screenshot ${lb.i + 1}" referrerpolicy="no-referrer">
-      <button class="x" data-lb="close" aria-label="Close">×</button>
-      ${multi ? '<button class="nav prev" data-lb="prev" aria-label="Previous">‹</button><button class="nav next" data-lb="next" aria-label="Next">›</button>' : ''}
-      <div class="cap">${multi ? `${lb.i + 1} of ${n} · ` : ''}<a href="${esc(lb.list[lb.i])}" target="_blank" rel="noopener" style="color:inherit">open original</a></div>`;
+    lb.el.innerHTML = `<img src="${esc(lb.list[lb.i])}" alt="${esc(tr("Screenshot {number}", { number: lb.i + 1 }))}" referrerpolicy="no-referrer">
+      <button class="x" data-lb="close" aria-label="${esc(tr("Close"))}">×</button>
+      ${multi ? `<button class="nav prev" data-lb="prev" aria-label="${esc(tr("Previous"))}">‹</button><button class="nav next" data-lb="next" aria-label="${esc(tr("Next"))}">›</button>` : ''}
+      <div class="cap">${multi ? `${esc(tr("{number} of {total}", { number: lb.i + 1, total: n }))} · ` : ''}<a href="${esc(lb.list[lb.i])}" target="_blank" rel="noopener" style="color:inherit">${esc(tr("open original"))}</a></div>`;
     lb.el.querySelector('.x').focus();
   }
   function closeShot() { if (lb) { lb.el.remove(); lb = null; lift(); } }
@@ -327,9 +338,9 @@
   }
   function changelogHTML(p) {
     const txt = S.changes[p.file];
-    if (txt === undefined) return '<div class="cl"><div class="cv"><p>Loading changelog…</p></div></div>';
+    if (txt === undefined) return `<div class="cl"><div class="cv"><p>${esc(tr("Loading changelog…"))}</p></div></div>`;
     const vers = parseChanges(txt);
-    if (!vers.length) return '<div class="cl"><div class="cv"><p>This plugin has no changelog in its .plg file.</p></div></div>';
+    if (!vers.length) return `<div class="cl"><div class="cv"><p>${esc(tr("This plugin has no changelog in its .plg file."))}</p></div></div>`;
     const LIMIT = 8, all = !!S.showAll[p.id], shown = all ? vers : vers.slice(0, LIMIT);
     const curIdx = vers.findIndex((v) => v.v === p.version);
     const body = shown.map((v, i) => {
@@ -343,28 +354,28 @@
         items += x.h !== undefined ? `<p class="ch">${esc(x.h)}</p>` : `<p>${esc(x.p)}</p>`;
       });
       flush();
-      return `<div class="cv ${isNew ? 'new' : isCur ? 'cur' : i > 0 ? 'older' : ''}">${v.v ? `<h4>${esc(v.v)}${isNew ? '<span class="t">new in this upgrade</span>' : isCur ? '<span class="t">installed</span>' : ''}</h4>` : ''}${items}</div>`;
+      return `<div class="cv ${isNew ? 'new' : isCur ? 'cur' : i > 0 ? 'older' : ''}">${v.v ? `<h4>${esc(v.v)}${isNew ? `<span class="t">${esc(tr("new in this upgrade"))}</span>` : isCur ? `<span class="t">${esc(tr("installed"))}</span>` : ''}</h4>` : ''}${items}</div>`;
     }).join('');
-    const more = !all && vers.length > LIMIT ? `<div class="more"><button class="link" data-showall="${esc(p.id)}">Show older versions (${vers.length - LIMIT} more)</button></div>` : '';
+    const more = !all && vers.length > LIMIT ? `<div class="more"><button class="link" data-showall="${esc(p.id)}">${esc(tr("Show older versions ({count} more)", { count: vers.length - LIMIT }))}</button></div>` : '';
     return `<div class="cl">${body}${more}</div>`;
   }
 
   function removeHTML(p) {
     const r = p.remove, items = [];
-    items.push(r.hasScript ? `Runs ${esc(p.title)}'s own uninstall step (you can read it below).` : `${esc(p.title)} has no uninstall step of its own. Only Unraid's standard steps run.`);
-    if (!r.flashDir) items.push('It has no folder of its own on the flash drive.');
-    else if (r.deletesFlash) items.push(`Deletes its flash folder <span class="ver">${esc(r.flashDir)}</span> (${r.files} files, ${fmtBytes(r.bytes)}). Its settings are gone if you reinstall.`);
-    else if (r.deletesSome) items.push(`Deletes some files in <span class="ver">${esc(r.flashDir)}</span>, such as downloaded packages, and keeps the rest (${r.files} files, ${fmtBytes(r.bytes)} now). Your settings come back if you reinstall.`);
-    else items.push(`Keeps its flash folder <span class="ver">${esc(r.flashDir)}</span> (${r.files} files, ${fmtBytes(r.bytes)}). Your settings come back if you reinstall.`);
-    if (r.appdata) items.push('Its uninstall step mentions an appdata folder, which it leaves in place.');
-    items.push('Unraid moves the .plg to <span class="ver">/boot/config/plugins-removed/</span> rather than deleting it. That is where Community Applications\' <em>Previous Apps</em> finds it to reinstall.');
-    const code = S.showRm[p.id] ? `<pre class="code">${esc(r.code || '(none)')}</pre>` : '';
-    const confirm = busyOf(p) === 'remove' ? '<span class="pill info"><span class="spin"></span>Removing</span>'
+    items.push(r.hasScript ? esc(tr("{plugin}'s own uninstall step runs (you can read it below).", { plugin: p.title })) : esc(tr("{plugin} has no uninstall step of its own. Only Unraid's standard steps run.", { plugin: p.title })));
+    if (!r.flashDir) items.push(esc(tr("It has no folder of its own on the flash drive.")));
+    else if (r.deletesFlash) items.push(trHTML("Deletes its flash folder {folder} ({count} files, {size}). Its settings are gone if you reinstall.", { folder: `<span class="ver">${esc(r.flashDir)}</span>`, count: r.files, size: fmtBytes(r.bytes) }));
+    else if (r.deletesSome) items.push(trHTML("Deletes some files in {folder}, such as downloaded packages, and keeps the rest ({count} files, {size} now). Your settings come back if you reinstall.", { folder: `<span class="ver">${esc(r.flashDir)}</span>`, count: r.files, size: fmtBytes(r.bytes) }));
+    else items.push(trHTML("Keeps its flash folder {folder} ({count} files, {size}). Your settings come back if you reinstall.", { folder: `<span class="ver">${esc(r.flashDir)}</span>`, count: r.files, size: fmtBytes(r.bytes) }));
+    if (r.appdata) items.push(esc(tr("Its uninstall step mentions an appdata folder, which it leaves in place.")));
+    items.push(trHTML("Unraid moves the .plg to {folder} rather than deleting it. That is where Community Applications' {previousApps} finds it to reinstall.", { folder: '<span class="ver">/boot/config/plugins-removed/</span>', previousApps: `<em>${esc(tr("Previous Apps"))}</em>` }));
+    const code = S.showRm[p.id] ? `<pre class="code">${esc(r.code || tr("(none)"))}</pre>` : '';
+    const confirm = busyOf(p) === 'remove' ? `<span class="pill info"><span class="spin"></span>${esc(tr("Removing"))}</span>`
       : S.confirmRm === p.id
-      ? `<div class="confirm"><span>Remove ${esc(p.title)}?</span><button class="btn danger solid" data-act="remove">Yes, remove</button><button class="btn" data-act="cancelrm">Cancel</button></div>`
-      : `<button class="btn danger" data-rm="${esc(p.id)}" ${busyOf(p) ? 'disabled' : ''}>Remove</button>`;
-    return `<div class="danger"><div><b>Remove plugin</b><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>
-      ${r.hasScript ? `<button class="link" data-showrm="${esc(p.id)}">${S.showRm[p.id] ? 'Hide' : 'Show'} its uninstall step</button>` : ''}${code}</div>${confirm}</div>`;
+      ? `<div class="confirm"><span>${esc(tr("Remove {plugin}?", { plugin: p.title }))}</span><button class="btn danger solid" data-act="remove">${esc(tr("Yes, remove"))}</button><button class="btn" data-act="cancelrm">${esc(tr("Cancel"))}</button></div>`
+      : `<button class="btn danger" data-rm="${esc(p.id)}" ${busyOf(p) ? 'disabled' : ''}>${esc(tr("Remove"))}</button>`;
+    return `<div class="danger"><div><b>${esc(tr("Remove plugin"))}</b><ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>
+      ${r.hasScript ? `<button class="link" data-showrm="${esc(p.id)}">${esc(S.showRm[p.id] ? tr("Hide its uninstall step") : tr("Show its uninstall step"))}</button>` : ''}${code}</div>${confirm}</div>`;
   }
 
   // A plugin installed from an address Community Applications no longer lists, while CA lists a
@@ -373,13 +384,13 @@
   const repoOf = (u) => { const m = String(u || '').match(/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\//) || String(u || '').match(/github\.com\/([^/]+\/[^/]+)/); return m ? m[1] : shortUrl(u); };
   function movedNote(p) {
     const c = p.ca, newer = !c.newVersion || String(c.newVersion) > String(p.version);
-    const who = [c.newName ? `<b>${esc(c.newName)}</b>` : 'this plugin', c.newAuthor ? `by ${esc(c.newAuthor)}` : ''].filter(Boolean).join(' ');
-    return `<div class="note ${c.newDeprecated ? 'bad' : 'warn'}"><b>This plugin has a new home${c.newDeprecated ? ', and is deprecated there' : ''}.</b>
-      <span>You installed it from <span class="ver">${esc(repoOf(c.installedFrom))}</span>, which Community Applications no longer lists${p.status === 'unchecked' || S.failed.has(p.link) ? ' (that is why its update check fails)' : ''}.
-        CA now offers ${who} from <span class="ver">${esc(repoOf(c.url))}</span>${c.newVersion ? `, version <span class="ver">${esc(c.newVersion)}</span>` : ''}.</span>
-      ${c.newDeprecated ? '<span>That listing is <b>marked deprecated</b> too, so CA no longer recommends this plugin at all. If you no longer need it, remove it below. If you still use it, switching keeps it receiving updates.</span>' : ''}
-      <span><b>To switch:</b> click the button. Unraid installs the new version over this one, from the new address, without running this one's uninstall step${newer ? '' : ' (a forced install, because the new version is not newer than yours)'}. From then on it updates from the new source.</span>
-      <span style="margin-top:6px"><button class="btn sm ${c.newDeprecated ? '' : 'upd'}" data-act="switchsrc" ${busyOf(p) ? 'disabled' : ''}>Switch to the new source</button></span></div>`;
+    const who = [c.newName ? `<b>${esc(c.newName)}</b>` : esc(tr("this plugin")), c.newAuthor ? esc(tr("by {author}", { author: c.newAuthor })) : ''].filter(Boolean).join(' ');
+    return `<div class="note ${c.newDeprecated ? 'bad' : 'warn'}"><b>${esc(c.newDeprecated ? tr("This plugin has a new home, and is deprecated there.") : tr("This plugin has a new home."))}</b>
+      <span>${trHTML("You installed it from {source}, which Community Applications no longer lists.", { source: `<span class="ver">${esc(repoOf(c.installedFrom))}</span>` })} ${p.status === 'unchecked' || S.failed.has(p.link) ? esc(tr("That is why its update check fails.")) : ''}
+        ${trHTML(c.newVersion ? "CA now offers {plugin} from {source}, version {version}." : "CA now offers {plugin} from {source}.", { plugin: who, source: `<span class="ver">${esc(repoOf(c.url))}</span>`, version: `<span class="ver">${esc(c.newVersion)}</span>` })}</span>
+      ${c.newDeprecated ? `<span>${trHTML("That listing is {deprecated} too, so CA no longer recommends this plugin at all. If you no longer need it, remove it below. If you still use it, switching keeps it receiving updates.", { deprecated: `<b>${esc(tr("marked deprecated"))}</b>` })}</span>` : ''}
+      <span><b>${esc(tr("To switch:"))}</b> ${esc(tr("click the button. Unraid installs the new version over this one, from the new address, without running this one's uninstall step"))}${newer ? '' : esc(tr(" (a forced install, because the new version is not newer than yours)"))}${esc(tr(". From then on it updates from the new source."))}</span>
+      <span style="margin-top:6px"><button class="btn sm ${c.newDeprecated ? '' : 'upd'}" data-act="switchsrc" ${busyOf(p) ? 'disabled' : ''}>${esc(tr("Switch to the new source"))}</button></span></div>`;
   }
 
   // A fork: installed from someone else's copy of a plugin that CA lists from its original author.
@@ -387,38 +398,38 @@
   // CA listing is, in case the user ever wants to go back to the original deliberately.
   function forkNote(p) {
     const c = p.ca;
-    const who = [c.newName ? `<b>${esc(c.newName)}</b>` : 'the original', c.newAuthor ? `by ${esc(c.newAuthor)}` : ''].filter(Boolean).join(' ');
-    return `<div class="note info"><b>A fork of a Community Applications plugin.</b>
-      <span>This copy is installed from <span class="ver">${esc(repoOf(c.installedFrom))}</span> and updates from there. CA lists ${who} from <span class="ver">${esc(repoOf(c.url))}</span>${c.newVersion ? `, version <span class="ver">${esc(c.newVersion)}</span>` : ''}.</span>
-      <span>Installing or updating it from Apps would replace this fork with the original.</span></div>`;
+    const who = [c.newName ? `<b>${esc(c.newName)}</b>` : esc(tr("the original")), c.newAuthor ? esc(tr("by {author}", { author: c.newAuthor })) : ''].filter(Boolean).join(' ');
+    return `<div class="note info"><b>${esc(tr("A fork of a Community Applications plugin."))}</b>
+      <span>${trHTML("This copy is installed from {source} and updates from there.", { source: `<span class="ver">${esc(repoOf(c.installedFrom))}</span>` })} ${trHTML(c.newVersion ? "CA lists {plugin} from {source}, version {version}." : "CA lists {plugin} from {source}.", { plugin: who, source: `<span class="ver">${esc(repoOf(c.url))}</span>`, version: `<span class="ver">${esc(c.newVersion)}</span>` })}</span>
+      <span>${esc(tr("Installing or updating it from Apps would replace this fork with the original."))}</span></div>`;
   }
 
   function detail(p) {
     const href = p.launch ? '/' + p.launch : null, tgt = S.newTab ? ' target="_blank" rel="noopener"' : '';
     const acts = [];
     const b = busyOf(p);
-    if (isUpg(p)) acts.push(`<button class="btn upd" data-act="upgrade" ${b ? 'disabled' : ''}>${b === 'update' ? '<span class="spin"></span>Upgrading…' : `Upgrade to ${esc(p.latest)}`}</button>`);
-    if (href) acts.push(`<a class="btn" href="${esc(href)}"${tgt}>Open settings</a>`);
-    if (!isUpg(p) && p.status !== 'nourl') acts.push(`<button class="btn" data-act="check" ${S.checking.has(p.link) || b ? 'disabled' : ''}>${S.checking.has(p.link) ? '<span class="spin"></span>Checking…' : 'Check for updates'}</button>`);
+    if (isUpg(p)) acts.push(`<button class="btn upd" data-act="upgrade" ${b ? 'disabled' : ''}>${b === 'update' ? `<span class="spin"></span>${esc(tr("Upgrading…"))}` : esc(tr("Upgrade to {version}", { version: p.latest }))}</button>`);
+    if (href) acts.push(`<a class="btn" href="${esc(href)}"${tgt}>${esc(tr("Open settings"))}</a>`);
+    if (!isUpg(p) && p.status !== 'nourl') acts.push(`<button class="btn" data-act="check" ${S.checking.has(p.link) || b ? 'disabled' : ''}>${S.checking.has(p.link) ? `<span class="spin"></span>${esc(tr("Checking…"))}` : esc(tr("Check for updates"))}</button>`);
     const la = linksHTML(p, tgt);
     if (la.length) acts.push('<span class="vsep"></span>' + la.join(''));
-    if (href || la.length) acts.push(`<label class="newtab"><input type="checkbox" id="newtab" ${S.newTab ? 'checked' : ''}>Open in new tab</label>`);
+    if (href || la.length) acts.push(`<label class="newtab"><input type="checkbox" id="newtab" ${S.newTab ? 'checked' : ''}>${esc(tr("Open in new tab"))}</label>`);
     const why = mineWhy(p);
-    const latestSub = p.status === 'local' ? '<span class="sub">Installed is newer</span>' : p.checked ? `<span class="sub">Checked ${ago(p.checked)}</span>` : '<span class="sub">Not checked yet</span>';
+    const latestSub = p.status === 'local' ? `<span class="sub">${esc(tr("Installed is newer"))}</span>` : p.checked ? `<span class="sub">${esc(tr("Checked {time}", { time: ago(p.checked) }))}</span>` : `<span class="sub">${esc(tr("Not checked yet"))}</span>`;
     const moved = p.ca.state === 'moved' ? movedNote(p) : p.ca.state === 'fork' ? forkNote(p) : '';
-    const warns = (p.warnings || []).map(([k, t, m]) => `<div class="note ${k === 'bad' ? 'bad' : 'warn'}"><b>${esc(t)}</b><span>${esc(m)}</span></div>`).join('');
-    const cats = ((p.facts || {}).categories || []).map((c) => `<span class="tag plain">${esc(String(c).replace('-', ' › '))}</span>`).join('');
+    const warns = (p.warnings || []).map(([k, t, m]) => `<div class="note ${k === 'bad' ? 'bad' : 'warn'}"><b>${esc(tr(t))}</b><span>${esc(tr(m))}</span></div>`).join('');
+    const cats = ((p.facts || {}).categories || []).map((c) => `<span class="tag plain">${esc(String(c).split('-').map((part) => tr(part)).join(' › '))}</span>`).join('');
     return `<div class="detail"><div class="dh">${icon(p, 'l')}<div style="min-width:0"><h2>${esc(p.title)}${mineTag(p)}</h2>
-        <div class="by">by ${esc(p.author || 'unknown')}${why.length ? ` · yours by ${why.join(' and ')}` : ''}</div><div class="tags">${caTag(p, true)}${cats}</div></div><span class="st">${pill(p)}</span></div>
+        <div class="by">${esc(tr("by {author}", { author: p.author || tr("unknown") }))}${why.length ? ` · ${esc(tr("yours by {role}", { role: why.join(tr(" and ")) }))}` : ''}</div><div class="tags">${caTag(p, true)}${cats}</div></div><span class="st">${pill(p)}</span></div>
       ${moved}${warns}
       <div class="acts">${acts.join('')}</div>
       <div class="body">
         ${aboutHTML(p)}
-        <div class="stats"><div><span class="k">Installed</span><strong>${esc(p.version)}</strong></div>
-          <div><span class="k">Latest</span><strong class="${isUpg(p) ? 'u' : ''}">${esc(p.latest || 'unknown')}</strong>${latestSub}</div>
-          <div><span class="k">Settings page</span><strong class="plain">${href ? esc(p.launch.replace('/', ' › ')) : 'None'}</strong></div></div>
-        <div><div class="hd"><span class="k">Changelog</span><span class="m">${p.changeCount ? p.changeCount + ' versions' : ''}</span></div>${changelogHTML(p)}</div>
-        <dl class="kv"><dt>Plugin file</dt><dd class="ver">/boot/config/plugins/${esc(p.file)}</dd><dt>Installs to</dt><dd class="ver">/usr/local/emhttp/plugins/${esc(p.name)}</dd></dl>
+        <div class="stats"><div><span class="k">${esc(tr("Installed"))}</span><strong>${esc(p.version)}</strong></div>
+          <div><span class="k">${esc(tr("Latest"))}</span><strong class="${isUpg(p) ? 'u' : ''}">${esc(p.latest || tr("unknown"))}</strong>${latestSub}</div>
+          <div><span class="k">${esc(tr("Settings page"))}</span><strong class="plain">${href ? esc(p.launch.replace(/^Settings(?=[/]|$)/, tr('Settings')).replace('/', ' › ')) : esc(tr("None"))}</strong></div></div>
+        <div><div class="hd"><span class="k">${esc(tr("Changelog"))}</span><span class="m">${p.changeCount ? esc(p.changeCount === 1 ? tr("{count} version", { count: p.changeCount }) : tr("{count} versions", { count: p.changeCount })) : ''}</span></div>${changelogHTML(p)}</div>
+        <dl class="kv"><dt>${esc(tr("Plugin file"))}</dt><dd class="ver">/boot/config/plugins/${esc(p.file)}</dd><dt>${esc(tr("Installs to"))}</dt><dd class="ver">/usr/local/emhttp/plugins/${esc(p.name)}</dd></dl>
         ${removeHTML(p)}
       </div></div>`;
   }
@@ -432,30 +443,30 @@
     const el = document.createElement('div');
     el.className = 'mdl';
     el.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pdk-set-t">
-      <div class="dlh"><h2 id="pdk-set-t">Plugin Deck settings</h2><button class="x2" data-dlg="cancel" aria-label="Close">×</button></div>
+      <div class="dlh"><h2 id="pdk-set-t">${esc(tr("Plugin Deck settings"))}</h2><button class="x2" data-dlg="cancel" aria-label="${esc(tr("Close"))}">×</button></div>
       <div class="dlb">
         <section>
-          <label class="k" for="pdk-names">My names</label>
-          <input id="pdk-names" class="inp" value="${esc(S.names.join(', '))}" placeholder="Your author or GitHub name" autocomplete="off" spellcheck="false">
-          <p class="help">A plugin counts as <strong>Mine</strong> when its author, or the owner of its GitHub repo, matches one of these names. Separate several with commas; click an author below to add or remove it. Leave it empty to hide the Mine filter.</p>
+          <label class="k" for="pdk-names">${esc(tr("My names"))}</label>
+          <input id="pdk-names" class="inp" value="${esc(S.names.join(', '))}" placeholder="${esc(tr("Your author or GitHub name"))}" autocomplete="off" spellcheck="false">
+          <p class="help">${trHTML("A plugin counts as {mine} when its author, or the owner of its GitHub repo, matches one of these names. Separate several with commas; click an author below to add or remove it. Leave it empty to hide the {filter} filter.", { mine: `<strong>${esc(tr("Mine"))}</strong>`, filter: esc(tr("Mine")) })}</p>
           <div class="authors">${authors.map((a) => `<button class="achip" data-author="${esc(a)}">${esc(a)}</button>`).join('')}</div>
         </section>
         <section>
-          <label class="newtab"><input type="checkbox" id="pdk-nt" ${S.newTab ? 'checked' : ''}>Open settings pages and links in a new tab</label>
+          <label class="newtab"><input type="checkbox" id="pdk-nt" ${S.newTab ? 'checked' : ''}>${esc(tr("Open settings pages and links in a new tab"))}</label>
         </section>
         <section>
-          <span class="k">Colours</span>
-          <label class="newtab"><input type="radio" name="pdk-col" value="auto" ${S.colours === 'auto' ? 'checked' : ''}>Automatic: Deck style on Unraid's own themes, your theme's colours on a custom theme${IS_CUSTOM ? ' <em>(custom theme found)</em>' : ''}</label>
-          <label class="newtab"><input type="radio" name="pdk-col" value="deck" ${S.colours === 'deck' ? 'checked' : ''}>Always Deck style</label>
-          <label class="newtab"><input type="radio" name="pdk-col" value="theme" ${S.colours === 'theme' ? 'checked' : ''}>Always follow the Unraid theme</label>
+          <span class="k">${esc(tr("Colours"))}</span>
+          <label class="newtab"><input type="radio" name="pdk-col" value="auto" ${S.colours === 'auto' ? 'checked' : ''}>${esc(tr("Automatic: Deck style on Unraid's own themes, your theme's colours on a custom theme"))}${IS_CUSTOM ? ` <em>${esc(tr("(custom theme found)"))}</em>` : ''}</label>
+          <label class="newtab"><input type="radio" name="pdk-col" value="deck" ${S.colours === 'deck' ? 'checked' : ''}>${esc(tr("Always Deck style"))}</label>
+          <label class="newtab"><input type="radio" name="pdk-col" value="theme" ${S.colours === 'theme' ? 'checked' : ''}>${esc(tr("Always follow the Unraid theme"))}</label>
         </section>
         <section>
-          <label class="k" for="pdk-css">Custom CSS</label>
-          <textarea id="pdk-css" class="code" spellcheck="false" placeholder=":host { --upd: #d45e0b; }   /* colours */&#10;.row .n { font-weight: 600; }  /* any Plugin Deck element */">${esc(S.customCss)}</textarea>
-          <p class="help">Your own style overrides for Plugin Deck, previewed as you type. They apply only inside Plugin Deck's two tabs, after its own styles, so they win; the rest of the webGUI is never affected. Change colours with <code>:host { --name: value; }</code> (for example <code>--upd</code>, <code>--band</code>, <code>--line</code>, <code>--bad</code>), or restyle any element by its class (<code>.row</code>, <code>.detail</code>, <code>.btn.upd</code>, <code>.cl</code>…). Use your browser's inspector to find a class. Saved on the flash drive.</p>
+          <label class="k" for="pdk-css">${esc(tr("Custom CSS"))}</label>
+          <textarea id="pdk-css" class="code" spellcheck="false" placeholder=":host { --upd: #d45e0b; }   /* ${esc(tr("colours"))} */&#10;.row .n { font-weight: 600; }  /* ${esc(tr("any Plugin Deck element"))} */">${esc(S.customCss)}</textarea>
+          <p class="help">${trHTML("Your own style overrides for Plugin Deck, previewed as you type. They apply only inside Plugin Deck's two tabs, after its own styles, so they win; the rest of the webGUI is never affected. Change colours with {example} (for example {colours}), or restyle any element by its class ({classes}…). Use your browser's inspector to find a class. Saved on the flash drive.", { example: '<code>:host { --name: value; }</code>', colours: '<code>--upd</code>, <code>--band</code>, <code>--line</code>, <code>--bad</code>', classes: '<code>.row</code>, <code>.detail</code>, <code>.btn.upd</code>, <code>.cl</code>' })}</p>
         </section>
       </div>
-      <div class="dlf"><button class="btn" data-dlg="reset" title="Empty the Custom CSS box">Clear CSS</button><span class="grow"></span><button class="btn" data-dlg="cancel">Cancel</button><button class="btn upd" data-dlg="save">Save</button></div>
+      <div class="dlf"><button class="btn" data-dlg="reset" title="${esc(tr("Empty the Custom CSS box"))}">${esc(tr("Clear CSS"))}</button><span class="grow"></span><button class="btn" data-dlg="cancel">${esc(tr("Cancel"))}</button><button class="btn upd" data-dlg="save">${esc(tr("Save"))}</button></div>
     </div>`;
     shadow.appendChild(el);
     dlg = { el }; lift();
@@ -483,7 +494,7 @@
       if (b.dataset.dlg === 'save') {
         S.names = parseNames(names.value); S.newTab = el.querySelector('#pdk-nt').checked; S.customCss = css.value;
         S.colours = (el.querySelector('input[name="pdk-col"]:checked') || {}).value || 'auto'; applyTheme(S.colours);
-        saveSettings(); closeSettings(true); render(); toast('Settings saved'); return;
+        saveSettings(); closeSettings(true); render(); toast(tr("Settings saved")); return;
       }
       closeSettings(false);
     });
@@ -546,11 +557,11 @@
     if (list.length && !list.some((p) => p.id === S.sel)) S.sel = (list.find(isUpg) || list[0]).id;
     const p = P().find((x) => x.id === S.sel);
     const u = list.filter(isUpg), o = list.filter((x) => !isUpg(x));
-    const side = list.length ? `${u.length ? `<div class="grp u">Upgrades · ${u.length}</div>${u.map(row).join('')}` : ''}<div class="grp">Installed · ${o.length}</div>${o.map(row).join('')}` : '<div class="empty">No plugins match.</div>';
+    const side = list.length ? `${u.length ? `<div class="grp u">${esc(tr("Upgrades ·"))} ${u.length}</div>${u.map(row).join('')}` : ''}<div class="grp">${esc(tr("Installed ·"))} ${o.length}</div>${o.map(row).join('')}` : `<div class="empty">${esc(tr("No plugins match."))}</div>`;
 
     const q = shadow.getElementById('q'), focus = q && shadow.activeElement === q, pos = q ? q.selectionStart : 0;
     const sTop = (shadow.querySelector('.side .scroll') || {}).scrollTop || 0;
-    setApp(topBar() + filterBar() + `<div class="split"><div class="side"><div class="scroll">${side}</div></div>${list.length && p ? detail(p) : '<div class="detail"><div class="empty">Nothing selected.</div></div>'}</div>`);
+    setApp(topBar() + filterBar() + `<div class="split"><div class="side"><div class="scroll">${side}</div></div>${list.length && p ? detail(p) : `<div class="detail"><div class="empty">${esc(tr("Nothing selected."))}</div></div>`}</div>`);
     const s2 = shadow.querySelector('.side .scroll'); if (s2) s2.scrollTop = sTop;
     if (focus) { const n = shadow.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); }
     if (p && S.changes[p.file] === undefined) loadChanges(p);
@@ -616,8 +627,8 @@
         if (!queue.length && !active) {
           S.checkingAll = false; render();
           const n = P().filter(isUpg).length, fresh = P().filter((p) => isUpg(p) && !before.has(p.id)).length;
-          if (!quiet) toast(n ? `${n} upgrade${n > 1 ? 's' : ''} available` : 'All plugins are up to date');
-          else if (fresh) toast(`${fresh} new upgrade${fresh > 1 ? 's' : ''} available`);
+          if (!quiet) toast(n ? (n === 1 ? tr("{count} upgrade available", { count: n }) : tr("{count} upgrades available", { count: n })) : tr("All plugins are up to date"));
+          else if (fresh) toast(fresh === 1 ? tr("{count} new upgrade available", { count: fresh }) : tr("{count} new upgrades available", { count: fresh }));
           return done();
         }
         while (active < 6 && queue.length) { active++; checkOne(queue.shift()).finally(() => { active--; pump(); }); }
@@ -631,11 +642,11 @@
   function runTask(cmd, title, plg) {
     if (typeof window.openInstall === 'function') window.openInstall(cmd, title, plg, 'pdkTaskDone');
     else if (typeof window.openPlugin === 'function') window.openPlugin(cmd, title, plg, 'pdkTaskDone', 1);
-    else { toast("Unraid's plugin window is not available on this page."); return; }
+    else { toast(tr("Unraid's plugin window is not available on this page.")); return; }
     setTimeout(() => { readTasks(); render(); }, 600);
   }
-  function upgrade(p) { if (p && isUpg(p) && !busyOf(p)) runTask(`plugin update ${p.file}`, 'Update Plugin', `${p.link}:update`); }
-  function removePlugin(p) { if (p && !busyOf(p)) { S.confirmRm = null; runTask(`plugin remove ${p.file}`, 'Remove Plugin', `${p.link}:remove`); } }
+  function upgrade(p) { if (p && isUpg(p) && !busyOf(p)) runTask(`plugin update ${p.file}`, tr("Update Plugin"), `${p.link}:update`); }
+  function removePlugin(p) { if (p && !busyOf(p)) { S.confirmRm = null; runTask(`plugin remove ${p.file}`, tr("Remove Plugin"), `${p.link}:remove`); } }
   function upgradeAll() {
     const list = P().filter((p) => isUpg(p) && !busyOf(p));
     if (!list.length) return;
@@ -643,7 +654,7 @@
     const files = list.map((p) => p.file).join('*');
     // Same steps as the stock "Update All Plugins": mark them pending, then one multi-plugin task.
     $.get(SHOWPLUGINS, { cmd: 'pending', plugin: files }, () => {
-      window.openPlugin(`multiplugin update ${files}`, 'Update All Plugins', '', 'pdkTaskDone', 1);
+      window.openPlugin(`multiplugin update ${files}`, tr("Update All Plugins"), '', 'pdkTaskDone', 1);
       setTimeout(() => { readTasks(); render(); }, 600);
     });
   }
@@ -683,12 +694,12 @@
       case 'checkall': checkAll(false); return;
       case 'upgradeall': upgradeAll(); return;
       case 'upgrade': upgrade(sel()); return;
-      case 'check': { const p = sel(); if (p) checkOne(p).then(() => { const n = P().find((x) => x.link === p.link); if (n && !S.failed.has(n.link)) toast(isUpg(n) ? `${n.title} ${n.latest} is available` : `${n.title} is up to date`); }); return; }
+      case 'check': { const p = sel(); if (p) checkOne(p).then(() => { const n = P().find((x) => x.link === p.link); if (n && !S.failed.has(n.link)) toast(isUpg(n) ? tr("{plugin} {version} is available", { plugin: n.title, version: n.latest }) : tr("{plugin} is up to date", { plugin: n.title })); }); return; }
       case 'remove': removePlugin(sel()); return;
       case 'switchsrc': {
         const p = sel(); if (!p || !p.ca.url || busyOf(p)) return;
         const force = p.ca.newVersion && !(String(p.ca.newVersion) > String(p.version));
-        runTask(`plugin install ${p.ca.url}${force ? ' force' : ''}`, 'Install Plugin', `${p.link}:install`);
+        runTask(`plugin install ${p.ca.url}${force ? ' force' : ''}`, tr("Install Plugin"), `${p.link}:install`);
         return;
       }
       case 'settings': openSettings(); return;
@@ -724,5 +735,5 @@
       // Like Unraid's own page: check every plugin for updates each time the page opens.
       checkAll(true);
     })
-    .catch((err) => { app.innerHTML = `<div class="fail">Plugin Deck could not load the plugin list (${esc(err.message)}). <button class="btn sm" data-act="classic">Open Classic page</button></div>`; });
+    .catch((err) => { app.innerHTML = `<div class="fail">${esc(tr("Plugin Deck could not load the plugin list ({error}).", { error: err.message }))} <button class="btn sm" data-act="classic">${esc(tr("Open Classic page"))}</button></div>`; });
 })();
